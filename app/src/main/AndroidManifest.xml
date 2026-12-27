@@ -37,6 +37,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Overcast">
+        <activity android:name=".weather.ai.ChatGptLoginActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity
             android:name=".ui.activities.MainActivity"
             android:exported="true"

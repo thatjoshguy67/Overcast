@@ -1,5 +1,13 @@
 package com.sameerasw.overcast.ui.features.weather
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.sameerasw.overcast.weather.ai.ChatGptLoginActivity
+import com.sameerasw.overcast.weather.ai.ChatGptSession
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -89,7 +97,7 @@ fun AiSettingsUI() {
                     facts = if (option.isOff) {
                         emptyList()
                     } else {
-                        listOf(apiKeyFact(option.requiresApiKey))
+                        if (option.isChatGpt) emptyList() else listOf(apiKeyFact(option.requiresApiKey))
                     },
                 )
             },
@@ -112,6 +120,10 @@ fun AiSettingsUI() {
 
 @Composable
 private fun AiProviderConfig(provider: AiProvider, settings: SettingsRepository) {
+    if (provider.isChatGpt) {
+        ChatGptSettings(settings)
+        return
+    }
     val context = LocalContext.current
     val view = LocalView.current
     var savedKey by remember(provider.id) { mutableStateOf(settings.getAiApiKey(provider.id).orEmpty()) }
@@ -312,6 +324,90 @@ private fun AiProviderConfig(provider: AiProvider, settings: SettingsRepository)
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChatGptSettings(settings: SettingsRepository) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var revision by remember { mutableStateOf(0) }
+    val profiles = remember(revision) { ChatGptSession.profiles(context) }
+    val active = remember(revision) { ChatGptSession.activeId(context) }
+    val ready = remember(revision) { ChatGptSession.ready(context) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    var models by remember(active) { mutableStateOf<List<Pair<String,String>>>(emptyList()) }
+    var dropdown by remember { mutableStateOf(false) }
+    var model by remember(active) { mutableStateOf(settings.getAiModel(AiProviders.CHATGPT_ID) ?: ChatGptSession.DEFAULT_MODEL) }
+    val launcher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        revision++
+        models=emptyList()
+    }
+    fun login(client: String? = null) {
+        launcher.launch(Intent(context,ChatGptLoginActivity::class.java).apply {
+            if(client!=null) putExtra(ChatGptLoginActivity.EXTRA_CLIENT,client)
+        })
+    }
+    fun refreshModels() {
+        busy=true; error=null
+        scope.launch {
+            try {
+                models=ChatGptSession.models(context)
+                if(models.none { it.first==model } && models.isNotEmpty()) {
+                    model=ChatGptSession.DEFAULT_MODEL
+                    settings.setAiModel(AiProviders.CHATGPT_ID,model)
+                }
+            } catch(e: CancellationException) { throw e }
+            catch (_: Exception) { error=R.string.ai_chatgpt_models_failed }
+            finally { busy=false }
+        }
+    }
+    LaunchedEffect(ready,active,revision) { if(ready && !busy) refreshModels() }
+    Surface(color=MaterialTheme.colorScheme.surfaceBright,shape=MaterialTheme.shapes.extraSmall,modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.ai_about_chatgpt),style=MaterialTheme.typography.bodyMedium)
+            if(profiles.isNotEmpty()) Text(stringResource(R.string.ai_chatgpt_select_account))
+            profiles.forEachIndexed { index, profile ->
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    RadioButton(selected=profile.client==active,onClick={
+                        ChatGptSession.select(context,profile.client)
+                        revision++; models=emptyList()
+                    },enabled=!busy)
+                    Text(profile.email.ifBlank { "ChatGPT" } + " · ${index+1}", modifier=Modifier.weight(1f))
+                }
+            }
+            if (!ready) Button(onClick={ login(active) },enabled=!busy,modifier=Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.ai_chatgpt_continue))
+            }
+            if(profiles.isNotEmpty()) TextButton(onClick={login()},enabled=!busy) { Text(stringResource(R.string.ai_chatgpt_add_account)) }
+            if(ready) {
+                Text(stringResource(R.string.ai_chatgpt_using_plan), style=MaterialTheme.typography.labelLarge)
+                Button(onClick={dropdown=true},enabled=models.isNotEmpty()&&!busy,modifier=Modifier.fillMaxWidth()) {
+                    Text(models.firstOrNull{it.first==model}?.second ?: stringResource(R.string.ai_model_title))
+                }
+                DropdownMenu(expanded=dropdown,onDismissRequest={dropdown=false}) {
+                    models.forEach { (id,label) -> DropdownMenuItem(text={Text(label)},onClick={
+                        model=id
+                        settings.setAiModel(AiProviders.CHATGPT_ID,id)
+                        dropdown=false
+                    }) }
+                }
+                TextButton(onClick={refreshModels()},enabled=!busy) { Text(stringResource(R.string.ai_chatgpt_load_models)) }
+                TextButton(onClick={openUrl(context,"https://chatgpt.com/#settings/usage")}) { Text(stringResource(R.string.ai_chatgpt_manage_usage)) }
+                TextButton(onClick={
+                    busy=true; error=null
+                    scope.launch {
+                        try { if(!ChatGptSession.signOut(context)) error=R.string.ai_chatgpt_revoke_failed }
+                        catch(e:CancellationException) { throw e }
+                        catch(_: Exception) { error=R.string.ai_chatgpt_sign_in_failed }
+                        finally { revision++; busy=false }
+                    }
+                },enabled=!busy) { Text(stringResource(R.string.ai_chatgpt_sign_out)) }
+            }
+            if(busy) LoadingIndicator(Modifier.size(24.dp))
+            error?.let { Text(stringResource(it),color=MaterialTheme.colorScheme.error) }
         }
     }
 }
