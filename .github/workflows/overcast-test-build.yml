@@ -30,8 +30,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --list | grep -E "platforms;android-37|build-tools;37" || true
-          sdkmanager "platforms;android-37.1"
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -x "$manager"
+          "$manager" --list | grep -E "platforms;android-37|build-tools;37" || true
+          "$manager" "platforms;android-37.1"
       - name: Test and build APK
         working-directory: overcast
         run: ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:assembleGithubDebug
