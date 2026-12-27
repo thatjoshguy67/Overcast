@@ -36,7 +36,7 @@ jobs:
           "$manager" "platforms;android-37.1"
       - name: Test and build APK
         working-directory: overcast
-        run: ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:assembleGithubDebug
+        run: ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug
       - name: Verify package, label, signature
         working-directory: overcast
         shell: bash
