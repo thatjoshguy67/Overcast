@@ -53,3 +53,15 @@ jobs:
           name: Overcast-Test-chatgpt
           path: overcast/app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
+      - name: Stage official APK signing tool for private local signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool="$(find "$ANDROID_HOME/build-tools" -name apksigner.jar -print | sort -V | tail -1)"
+          test -f "$tool"
+          cp "$tool" /tmp/apksigner.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-apksigner-tool
+          path: /tmp/apksigner.jar
+          if-no-files-found: error

@@ -76,7 +76,7 @@ object AiProviders {
         descriptionRes = R.string.ai_about_chatgpt,
     )
 
-    val all: List<AiProvider> = listOf(off, onDevice, gemini, openai, openrouter) + if (com.sameerasw.overcast.BuildConfig.PLAY_BUILD) emptyList() else listOf(chatgpt)
+    val all: List<AiProvider> = listOf(off, onDevice) + (if (com.sameerasw.overcast.BuildConfig.PLAY_BUILD) emptyList() else listOf(chatgpt)) + listOf(gemini, openai, openrouter)
 
     fun byId(id: String?): AiProvider = all.firstOrNull { it.id == id } ?: off
 }

@@ -29,7 +29,11 @@ import java.math.BigInteger
 
 /** One browser authorization attempt. Never accepts an externally exported intent. */
 class ChatGptLoginActivity : ComponentActivity() {
-    companion object { const val EXTRA_CLIENT = "account_client" }
+    companion object {
+        const val EXTRA_CLIENT = "account_client"
+        @Volatile internal var browserReturnPending = false
+            private set
+    }
     private var job: Job? = null
     @Volatile private var listener: ServerSocket? = null
     @Volatile private var connection: Socket? = null
@@ -60,10 +64,10 @@ class ChatGptLoginActivity : ComponentActivity() {
             catch (_: Exception) {
                 Toast.makeText(this@ChatGptLoginActivity,com.sameerasw.overcast.R.string.ai_chatgpt_sign_in_failed,Toast.LENGTH_LONG).show()
                 setResult(RESULT_CANCELED)
-            } finally { close(); finish() }
+            } finally { browserReturnPending = false; close(); finish() }
         }
     }
-    override fun onDestroy() { job?.cancel(); close(); super.onDestroy() }
+    override fun onDestroy() { browserReturnPending = false; job?.cancel(); close(); super.onDestroy() }
     private fun close() { runCatching { listener?.close() }; runCatching { connection?.close() } }
     private suspend fun authorize(previous: JSONObject?) {
         val state=random(); val nonce=random(); val verifier=random()
@@ -101,10 +105,12 @@ class ChatGptLoginActivity : ComponentActivity() {
                     if(line.startsWith("GET ") && target.startsWith("/") && uri.path=="/auth/callback" &&
                         uri.getQueryParameters("state")==listOf(state)) {
                         callback=uri
-                        val response="Return to Overcast to finish connecting."
-                        val bytes=response.toByteArray()
+                        // Only a validated loopback state may request foregrounding this login.
+                        // The intent never contains the authorization code, state or any credential.
+                        browserReturnPending = true
+                        val bytes = ChatGptReturnPage.html(packageName).toByteArray(Charsets.UTF_8)
                         socket.getOutputStream().use { out ->
-                            out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n").toByteArray())
+                            out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n").toByteArray())
                             out.write(bytes)
                         }
                     }
