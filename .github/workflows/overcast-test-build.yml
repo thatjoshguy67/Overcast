@@ -26,9 +26,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
       - name: Install required Android SDK
-        run: sdkmanager "platforms;android-37.1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --list | grep -E "platforms;android-37|build-tools;37" || true
+          sdkmanager "platforms;android-37.1"
       - name: Test and build APK
         working-directory: overcast
         run: ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:assembleGithubDebug
