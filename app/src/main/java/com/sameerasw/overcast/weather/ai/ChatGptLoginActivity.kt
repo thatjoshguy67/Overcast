@@ -75,7 +75,7 @@ class ChatGptLoginActivity : ComponentActivity() {
             "scope" to "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
             "resource" to ChatGptSession.RESOURCE,"state" to state,"nonce" to nonce,
             "code_challenge_method" to "S256","code_challenge" to encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray())))
-        if(previous==null) params["agent_name_hint"]="Overcast"
+        if(previous==null) params["agent_name_hint"]=if (com.sameerasw.overcast.BuildConfig.DEBUG) "Overcast Test" else "Overcast"
         else if(previous.optString("id_token").isNotBlank()) params["id_token_hint"]=previous.getString("id_token")
         withContext(Dispatchers.Main) {
             startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://auth.openai.com/api/accounts/authorize?${ChatGptSession.form(params)}")))

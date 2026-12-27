@@ -1,0 +1,50 @@
+name: Overcast Test APK
+on:
+  push:
+    branches: [feature/chatgpt-login]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/feature/chatgpt-login'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          path: overcast
+          persist-credentials: false
+      - name: Checkout sibling Island SDK
+        uses: actions/checkout@v4
+        with:
+          repository: sameerasw/essentials
+          ref: 6bab48e215a2dfc7fcc641a6d15fb9b656706da5
+          path: essentials
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: Install required Android SDK
+        run: sdkmanager "platforms;android-37.1"
+      - name: Test and build APK
+        working-directory: overcast
+        run: ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:assembleGithubDebug
+      - name: Verify package, label, signature
+        working-directory: overcast
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/github/debug -name '*.apk' -print -quit)"
+          tools="$(find "$ANDROID_HOME/build-tools" -name aapt2 -print | sort -V | tail -1)"
+          "$tools" dump badging "$apk" | tee /tmp/overcast-badging.txt
+          grep -F "package: name='com.sameerasw.overcast.debug'" /tmp/overcast-badging.txt
+          grep -F "application-label:'Overcast Test'" /tmp/overcast-badging.txt
+          "$(dirname "$tools")/apksigner" verify --verbose "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Overcast-Test-chatgpt
+          path: overcast/app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error

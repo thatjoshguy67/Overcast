@@ -53,6 +53,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-test"
+        }
 //        optimized dev build
 //           debug {
 //              isMinifyEnabled = true
